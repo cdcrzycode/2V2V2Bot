@@ -33,7 +33,7 @@ MediumW = [
 "Medium Dual Blades",
 "Medium Cerberus",
 "Medium CL-40",
-"Medium Crossbow"
+"Medium Crossbow",
 "Medium P90",
 "Medium CB-01 Repeater",
 "Medium Shield",
@@ -63,19 +63,29 @@ Weapons = LightW + MediumW + HeavyW
 
 ############ Abilities Tables #############
 
-Abilities = [
-"Light Invis",
+AbilitiesLight = ["Light Invis",
 "Light Dash",
-"Light Grapple",
-"Medium Turret",
+"Light Grapple"
+]
+
+AbilitiesMedium = ["Medium Turret",
 "Medium Heal",
 "Medium Wibble",
-"Medium Boop",
-"Heavy Shield",
+"Medium Boop"
+]
+
+AbilitiesHeavy = ["Heavy Shield",
 "Heavy Chain",
 "Heavy Smash",
 "Heavy Goo"
+
 ]
+
+
+
+
+
+Abilities = AbilitiesLight + AbilitiesMedium + AbilitiesHeavy
 
 ############ Silly Modes Tables #############
 
@@ -108,6 +118,29 @@ bot = commands.Bot(command_prefix='!', intents=intents)
 async def on_ready():
     print("We are ready to go")
 
+bot.remove_command('help')
+@bot.command(name="help", aliases=["HELP"])
+async def help_me(ctx):
+    embed = discord.Embed(
+        title="Bot Commands",
+        description="List of available commands for the bot:",
+        color=discord.Color.blue()
+    )
+# You can group these by category or just list them
+    embed.add_field(name="`!two`", value="How many people do we need still for 2v2v2s.", inline=False)
+    embed.add_field(name="`!team`", value="Randomly splits members into teams. Input a number for the number of teams", inline=False)
+    embed.add_field(name="`!weapon`", value="Selects random weapon for each player. Input a number for the number of weapons.", inline=False)
+    embed.add_field(name="`!ability`", value="Selects random weapon for each player. Input a number for the number of abilities.", inline=False)
+    embed.add_field(name="`!class`", value="Selects random class for each player. Input a number for the number of class.", inline=False)
+    embed.add_field(name="`!classA`", value="Selects one random class for each L/M/H for each player.", inline=False)
+    embed.add_field(name="`!mode`", value="Selects a random mode.", inline=False)
+    embed.add_field(name="`!draft`", value="Selects a number of weapons for the team. Each player chooses one for the team. Input a number for the number of weapons.", inline=False)
+    
+    embed.set_footer(text="2v2v2s so fun")
+    
+   
+    await ctx.send(embed=embed)
+    
 
 
 @bot.command(name="two", aliases=["Two", "TWO", "dos", "DOS"])
@@ -220,34 +253,52 @@ async def rand_all_classes(ctx):
         await ctx.send("You need to be in a voice channel first!")
 
 
+
+@bot.command(name="classA", aliases=["ClassA", "CLASSA"])
+async def rand_all_classes(ctx):
+    if ctx.author.voice and ctx.author.voice.channel:
+        members = ctx.author.voice.channel.members
+        lines = []
+        
+        for member in members:
+            # Pick one
+            l_pick = random.choice(AbilitiesLight)
+            m_pick = random.choice(AbilitiesMedium)
+            h_pick = random.choice(AbilitiesHeavy)
+            
+            # Combine them with the | separator
+            choices_str = f"{l_pick} | {m_pick} | {h_pick}"
+            lines.append(f"**{member.display_name}** -- {choices_str}")
+        
+        await ctx.send("\n".join(lines))
+    else:
+        await ctx.send("You need to be in a voice channel first!")
+
+
+
 @bot.command(name="draft", aliases=["Draft", "DRAFT"])
-async def weapon_draft(ctx, num_teams: int = 3, weapons_per_team: int = 4):
-    if not ctx.author.voice or not ctx.author.voice.channel:
-        return await ctx.send("You need to be in a voice channel to use this command!")
+async def weapon_draft(ctx, count: int = 2):
+    # 1. Validation: Check if we have enough weapons in the list
+    if count < 1:
+        return await ctx.send("You need to draft at least 1 weapon!")
+    
+    if count > len(Weapons):
+        return await ctx.send(f"I only have {len(Weapons)} weapons available to draft.")
 
-    members = list(ctx.author.voice.channel.members)
+    # 2. Shuffle and pick
+    import random
+    # We use random.sample here—it's cleaner than shuffling the whole list 
+    # and then slicing it since we only need one "team's" worth.
+    selected_weapons = random.sample(list(Weapons), count)
 
-    if num_teams <= 1:
-        return await ctx.send("You need at least 2 teams!")
-    if num_teams > len(members):
-        return await ctx.send(f"Not enough people to make {num_teams} teams!")
-    if num_teams * weapons_per_team > len(Weapons):
-        return await ctx.send(
-            f"Not enough unique weapons for {num_teams} teams of {weapons_per_team}."
-        )
+    # 3. Build the response message
+    response = "## ⚔️ Weapon Draft Results\n"
+    weapon_list_str = ", ".join(selected_weapons)
+    
+    response += f"**Drafted Weapons:** {weapon_list_str}"
 
-    random.shuffle(members)
-    teams = [[] for _ in range(num_teams)]
-    for i, member in enumerate(members):
-        teams[i % num_teams].append(member.display_name)
-
-    weapon_pool = random.sample(Weapons, num_teams * weapons_per_team)
-
-    response = "🎯 **Weapon Draft:**\n"
-    for i, team_members in enumerate(teams):
-        team_weapons = weapon_pool[i * weapons_per_team:(i + 1) * weapons_per_team]
-        response += f"**Team {i+1}** ({', '.join(team_members)}): {' | '.join(team_weapons)}\n"
     await ctx.send(response)
+
 
 
 @bot.command(name="mode", aliases=["Mode", "modes", "MODES", "Chodes"])
@@ -270,3 +321,4 @@ async def pick_mode(ctx):
 
 
 bot.run(token, log_handler=handler, log_level=logging.DEBUG)
+
