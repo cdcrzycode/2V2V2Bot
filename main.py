@@ -4,6 +4,8 @@ import logging
 from dotenv import load_dotenv
 import os
 import random
+from datetime import datetime, timedelta
+import pytz
 
 load_dotenv()
 
@@ -135,7 +137,8 @@ async def help_me(ctx):
     embed.add_field(name="`!classA`", value="Selects one random class for each L/M/H for each player.", inline=False)
     embed.add_field(name="`!mode`", value="Selects a random mode.", inline=False)
     embed.add_field(name="`!draft`", value="Selects a number of weapons for the team. Each player chooses one for the team. Input a number for the number of weapons.", inline=False)
-    
+    embed.add_field(name="`!when`", value="Sets up a poll for when to play next. Add a number (!when 2) to set the poll two hours in the future", inline=False)
+
     embed.set_footer(text="2v2v2s so fun")
     
    
@@ -316,8 +319,51 @@ async def pick_mode(ctx):
         
     await ctx.send(response)
 
+@bot.command(name="when", aliases=["When", "WHEN"])
+async def when(ctx, offset: int = 0):
+    try:
+        central = pytz.timezone("America/Chicago")
+        pacific = pytz.timezone("America/Los_Angeles")
 
+        now_central = datetime.now(central)
 
+        if now_central.minute < 30:
+            first_slot = now_central.replace(minute=30, second=0, microsecond=0)
+        else:
+            first_slot = now_central.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+
+        if offset > 0:
+            first_slot += timedelta(hours=offset)
+
+        def fmt_time(dt, tz_name):
+            hour = dt.hour % 12 or 12
+            ampm = "AM" if dt.hour < 12 else "PM"
+            label = "Central" if tz_name == "America/Chicago" else "Pacific"
+            if dt.minute == 0:
+                return f"{hour} {ampm} {label}"
+            return f"{hour}:{dt.strftime('%M')} {ampm} {label}"
+
+        poll = discord.Poll(
+            question="When works for you?",
+            duration=timedelta(hours=24),
+            multiple=True,
+        )
+
+        if offset == 0:
+            poll.add_answer(text="Now")
+
+        for i in range(6):
+            slot_c = first_slot + timedelta(minutes=30 * i)
+            slot_p = slot_c.astimezone(pacific)
+            label = f"{fmt_time(slot_c, 'America/Chicago')} / {fmt_time(slot_p, 'America/Los_Angeles')}"
+            poll.add_answer(text=label)
+
+        await ctx.send(poll=poll)
+
+    except Exception as e:
+        import traceback
+        await ctx.send(f"Error: {e}")
+        traceback.print_exc()
 
 
 bot.run(token, log_handler=handler, log_level=logging.DEBUG)
