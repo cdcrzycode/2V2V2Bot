@@ -221,19 +221,75 @@ async def split_teams(ctx, num_teams: int):
     if num_teams > len(members):
         return await ctx.send(f"Not enough people to make {num_teams} teams!")
 
-    # 3. Shuffle the list of people
-    random.shuffle(members)
+    # 3. Build as many rounds as possible where nobody is teamed with the same person twice
+    names = [member.display_name for member in members]
+    rounds = make_rounds(names, num_teams)
 
-    # 4. Create the teams
+    # 4. Format the output (split into chunks to stay under Discord's 2000 char limit)
+    chunks = [f"📊 **Teams Generated: {len(rounds)} round(s)**\n"]
+    for r, teams in enumerate(rounds):
+        block = f"\n__**Round {r+1}**__\n"
+        for i, team_members in enumerate(teams):
+            block += f"**Team {i+1}:** {', '.join(team_members)}\n"
+        if len(chunks[-1]) + len(block) > 1900:
+            chunks.append(block)
+        else:
+            chunks[-1] += block
+    for chunk in chunks:
+        await ctx.send(chunk)
+
+
+def build_round(names, num_teams, partnered):
+    # Team sizes match the old even split (e.g. 5 people / 2 teams -> 3 and 2)
+    sizes = [len(names) // num_teams + (1 if i < len(names) % num_teams else 0) for i in range(num_teams)]
     teams = [[] for _ in range(num_teams)]
-    for i, member in enumerate(members):
-        teams[i % num_teams].append(member.display_name)
+    order = random.sample(names, len(names))
+    budget = [20000]  # give up on a round if the search takes too long
 
-    # 5. Format the output
-    response = "📊 **Teams Generated:**\n"
-    for i, team_members in enumerate(teams):
-        response += f"**Team {i+1}:** {', '.join(team_members)}\n"
-    await ctx.send(response)
+    def place(i):
+        if i == len(order):
+            return True
+        budget[0] -= 1
+        if budget[0] <= 0:
+            return False
+        person = order[i]
+        tried_empty_sizes = set()
+        for t in random.sample(range(num_teams), num_teams):
+            if len(teams[t]) >= sizes[t]:
+                continue
+            if not teams[t]:
+                # Empty teams of the same size are interchangeable, only try one
+                if sizes[t] in tried_empty_sizes:
+                    continue
+                tried_empty_sizes.add(sizes[t])
+            if any(other in partnered[person] for other in teams[t]):
+                continue
+            teams[t].append(person)
+            if place(i + 1):
+                return True
+            teams[t].pop()
+        return False
+
+    return teams if place(0) else None
+
+
+def make_rounds(names, num_teams, attempts=30, max_rounds=20):
+    # Try several random orderings and keep the one that fits the most rounds
+    best = []
+    for _ in range(attempts):
+        partnered = {name: set() for name in names}
+        rounds = []
+        while len(rounds) < max_rounds:
+            teams = build_round(names, num_teams, partnered)
+            if teams is None:
+                break
+            for team in teams:
+                for person in team:
+                    partnered[person].update(p for p in team if p != person)
+            rounds.append(teams)
+        if len(rounds) > len(best):
+            best = rounds
+    return best
 
 @bot.command(name="class", aliases=["Class", "CLASS"])
 async def rand_all_classes(ctx):
